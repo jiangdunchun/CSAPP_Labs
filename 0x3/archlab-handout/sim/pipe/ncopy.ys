@@ -1,0 +1,78 @@
+#/* $begin ncopy-ys */
+##################################################################
+# ncopy.ys - Copy a src block of len words to dst.
+# Return the number of positive words (>0) contained in src.
+#
+# Include your name and ID here.
+#
+# Describe how and why you modified the baseline code.
+#
+##################################################################
+# Do not modify this portion
+# Function prologue.
+# %rdi = src, %rsi = dst, %rdx = len
+ncopy:
+
+##################################################################
+# You can modify this portion
+        # Loop header
+        xorq %rax, %rax         # count=0
+        jmp Test0               # Test0
+Loop0:
+        mrmovq (%rdi), %r8
+        mrmovq 8(%rdi), %r9
+        mrmovq 16(%rdi), %r10
+        mrmovq 24(%rdi), %r11
+
+        rmmovq %r8, (%rsi)
+        rmmovq %r9, 8(%rsi)
+        rmmovq %r10, 16(%rsi)
+        rmmovq %r11, 24(%rsi)
+
+        andq %r8, %r8      
+        jle Loop1
+        iaddq $1, %rax
+Loop1:
+        andq %r9, %r9
+        jle Loop2
+        iaddq $1, %rax
+Loop2:
+        andq %r10, %r10
+        jle Loop3
+        iaddq $1, %rax
+Loop3:
+        iaddq $32, %rdi
+        iaddq $32, %rsi
+
+        andq %r11, %r11
+        jle Test0
+        iaddq $1, %rax
+Test0:
+        iaddq $-4, %rdx
+        jge Loop0
+        iaddq $4, %rdx
+        jmp Test1
+
+Loop:
+        mrmovq (%rdi), %r10     # read val from src...
+        rmmovq %r10, (%rsi)     # ...and store it to dst
+
+        iaddq $8, %rdi          # src++
+        iaddq $8, %rsi          # dst++
+
+        andq %r10, %r10         # val<=0?
+        jle Test1               # if so, goto Test1
+        iaddq $1, %rax          # count++
+Test1:
+        iaddq $-1, %rdx         # len--; len>=0?
+        jge Loop                # if so, goto Loop
+##################################################################
+# Do not modify the following section of code
+# Function epilogue.
+Done:
+	ret
+##################################################################
+# Keep the following label at the end of your function
+End:
+#/* $end ncopy-ys */
+

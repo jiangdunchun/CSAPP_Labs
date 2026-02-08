@@ -1,0 +1,223 @@
+/*
+ * mm-naive.c - The fastest, least memory-efficient malloc package.
+ * 
+ * In this naive approach, a block is allocated by simply incrementing
+ * the brk pointer.  A block is pure payload. There are no headers or
+ * footers.  Blocks are never coalesced or reused. Realloc is
+ * implemented directly using mm_malloc and mm_free.
+ *
+ * NOTE TO STUDENTS: Replace this header comment with your own header
+ * comment that gives a high level description of your solution.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <assert.h>
+#include <unistd.h>
+#include <string.h>
+
+#include "mm.h"
+#include "memlib.h"
+#include "config.h"
+
+/*********************************************************
+ * NOTE TO STUDENTS: Before you do anything else, please
+ * provide your team information in the following struct.
+ ********************************************************/
+team_t team = {
+    /* Team name */
+    "ateam",
+    /* First member's full name */
+    "Harry Bovik",
+    /* First member's email address */
+    "bovik@cs.cmu.edu",
+    /* Second member's full name (leave blank if none) */
+    "",
+    /* Second member's email address (leave blank if none) */
+    ""
+};
+
+/* single word (4) or double word (8) alignment */
+#define ALIGNMENT 8
+
+/* rounds up to the nearest multiple of ALIGNMENT */
+#define ALIGN(size) (((size) + (ALIGNMENT-1)) & ~0x7)
+
+
+#define SIZE_T_SIZE (ALIGN(sizeof(size_t)))
+#define SIZE_T_SIZE_2 (SIZE_T_SIZE<<1)
+
+/* Pack a size and allocated bit into a word */
+#define PACK(size, alloc) ((size) | (alloc))
+/* Read and write a word at address p */
+#define GET(p) (*(size_t *)(p))
+#define PUT(p, val) (*(size_t *)(p) = (val))
+/* Read the size and allocated fields from address p */
+#define GET_SIZE(p) (GET(p) & ~0x7)
+#define GET_ALLOC(p) (GET(p) & 0x1)
+/* Given block ptr bp, compute address of its header and footer */
+#define HDRP(bp) ((char *)(bp) - SIZE_T_SIZE)
+#define FTRP(bp) ((char *)(bp) + GET_SIZE(HDRP(bp)) - SIZE_T_SIZE_2)
+/* Given block ptr bp, compute address of next and prrevious blocks */
+#define NEXT_BLKP(bp) ((char *)(bp) + GET_SIZE(((char *)(bp) - SIZE_T_SIZE)))
+#define PREV_BLKP(bp) ((char *)(bp) - GET_SIZE(((char *)(bp) - SIZE_T_SIZE_2)))
+#define FRONT_BLKP() ((char *)(mem_heap_lo()) + SIZE_T_SIZE)
+#define OUTOF_HEAP(bp) ((char *)(bp) >= (char *)(mem_heap_hi()))
+
+//#define DEBUG_INFO
+#ifdef DEBUG_INFO
+#define LOG_INFO(fmt, ...) fprintf(stderr, "%s(%d):" fmt, __FUNCTION__, __LINE__, ##__VA_ARGS__)
+#else
+#define LOG_INFO(fmt, ...)
+#endif
+
+void print_heap() {
+#ifdef DEBUG_INFO
+    char *now_bp = FRONT_BLKP();
+    size_t used_size = 0;
+    fprintf(stderr, "+----------------------+\n");
+    while (!OUTOF_HEAP(now_bp)) {
+        size_t bp_size = GET_SIZE(HDRP(now_bp));
+        size_t bp_alloc = GET_ALLOC(HDRP(now_bp));
+        fprintf(stderr, "| %-10p%8i%2i |\n", now_bp, bp_size, bp_alloc);
+
+        if (bp_alloc) {
+            used_size += bp_size - SIZE_T_SIZE_2;
+        }
+
+        now_bp = NEXT_BLKP(now_bp);
+    }
+    fprintf(stderr, "+----------------------+\n");
+    size_t heap_size = mem_heapsize();
+    size_t used_percent = (size_t)((double)used_size / (double)heap_size * 100.);
+    fprintf(stderr, "| %6i/%-8i(%2i%%) |\n", used_size, heap_size, used_percent);
+    fprintf(stderr, "+----------------------+\n");
+#endif
+}
+
+/* 
+ * mm_init - initialize the malloc package.
+ */
+int mm_init(void)
+{
+    LOG_INFO("init\n");
+    return 0;
+}
+
+/* 
+ * mm_malloc - Allocate a block by incrementing the brk pointer.
+ *     Always allocate a block whose size is a multiple of the alignment.
+ */
+void *mm_malloc(size_t size)
+{
+    LOG_INFO("alloc %d\n", size);
+
+    int new_size = ALIGN(size + SIZE_T_SIZE_2);
+    
+    char *res = NULL;
+    size_t bp_size = MAX_HEAP;
+    char *now_bp = FRONT_BLKP();
+    while (!OUTOF_HEAP(now_bp)) {
+        size_t now_size = GET_SIZE(HDRP(now_bp));
+        if (new_size <= now_size && !GET_ALLOC(HDRP(now_bp))) {
+            res = now_bp;
+            bp_size = now_size;
+            break;
+            // if (now_size < bp_size) {
+            //     res = now_bp;
+            //     bp_size = now_size;
+            // }
+        }
+        now_bp = NEXT_BLKP(now_bp);
+    }
+
+    // use the end block if it is not alloc
+    if (!res) {
+        char *end_block = PREV_BLKP(now_bp);
+        if (FRONT_BLKP() < end_block && !GET_ALLOC(HDRP(end_block))) {
+            if ((char *)mem_sbrk(new_size - GET_SIZE(HDRP(end_block))) == NULL) {
+                LOG_INFO("alloc error\n");
+                return NULL;
+            }
+            res = end_block;
+            bp_size = new_size;
+        }
+    }
+
+    if (res) {
+        // check if the remain size is less than SIZE_T_SIZE_2
+        size_t rem_size = bp_size - new_size;
+        rem_size = rem_size <= SIZE_T_SIZE_2 ? 0 : rem_size;
+        new_size = bp_size - rem_size;
+
+        PUT(HDRP(res), PACK(new_size, 1));
+        PUT(FTRP(res), new_size);
+
+        if (rem_size > 0) {
+            char *rem_bp = NEXT_BLKP(res);
+
+            PUT(HDRP(rem_bp), rem_size);
+            PUT(FTRP(rem_bp), rem_size);
+        }
+    } 
+    else {
+        if ((res = (char *)mem_sbrk(new_size)) == NULL) {
+            LOG_INFO("alloc error\n");
+            return NULL;
+        }
+        
+        res += SIZE_T_SIZE;
+        PUT(HDRP(res), PACK(new_size, 1));
+        PUT(FTRP(res), new_size);
+    }
+
+    print_heap();
+    LOG_INFO("return %p\n", res);
+    return res;
+}
+
+/*
+ * mm_free - Freeing a block does nothing.
+ */
+void mm_free(void *ptr)
+{
+    LOG_INFO("free %p\n", ptr);
+
+    char *now_bp = (char *)(ptr);
+    char *bp = now_bp;
+    size_t bp_size = GET_SIZE(HDRP(now_bp));
+    if (FRONT_BLKP() < now_bp && !GET_ALLOC(HDRP(PREV_BLKP(now_bp)))) {
+        bp_size += GET_SIZE(HDRP(PREV_BLKP(now_bp)));
+        bp = PREV_BLKP(now_bp);
+    }
+
+    if (!OUTOF_HEAP(NEXT_BLKP(now_bp)) && !GET_ALLOC(HDRP(NEXT_BLKP(now_bp)))) {
+        bp_size += GET_SIZE(HDRP(NEXT_BLKP(now_bp)));
+    }
+
+    PUT(HDRP(bp), bp_size);
+    PUT(FTRP(bp), bp_size);
+
+    print_heap();
+}
+
+/*
+ * mm_realloc - Implemented simply in terms of mm_malloc and mm_free
+ */
+void *mm_realloc(void *ptr, size_t size)
+{
+    LOG_INFO("realloc %p %d\n ", ptr, size);
+
+    void *oldptr = ptr;
+    void *newptr;
+    size_t copySize;
+    
+    newptr = mm_malloc(size);
+    if (newptr == NULL)
+      return NULL;
+    copySize = *(size_t *)((char *)oldptr - SIZE_T_SIZE);
+    if (size < copySize)
+      copySize = size;
+    memcpy(newptr, oldptr, copySize);
+    mm_free(oldptr);
+    return newptr;
+}

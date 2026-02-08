@@ -1,0 +1,135 @@
+                            | #######################################################################
+                            | # Test for copying block of size 4;
+                            | #######################################################################
+0x000:                      | 	.pos 0
+0x000: 30f45002000000000000 | main:	irmovq Stack, %rsp  	# Set up stack pointer
+                            | 
+                            | 	# Set up arguments for copy function and then invoke it
+0x00a: 30f20400000000000000 | 	irmovq $4, %rdx		# src and dst have 4 elements
+0x014: 30f6a801000000000000 | 	irmovq dest, %rsi	# dst array
+0x01e: 30f77001000000000000 | 	irmovq src, %rdi	# src array
+0x028: 803200000000000000   | 	call ncopy		 
+0x031: 00                   | 	halt			# should halt with num nonzeros in %rax
+0x032:                      | StartFun:
+                            | #/* $begin ncopy-ys */
+                            | ##################################################################
+                            | # ncopy.ys - Copy a src block of len words to dst.
+                            | # Return the number of positive words (>0) contained in src.
+                            | #
+                            | # Include your name and ID here.
+                            | #
+                            | # Describe how and why you modified the baseline code.
+                            | #
+                            | ##################################################################
+                            | # Do not modify this portion
+                            | # Function prologue.
+                            | # %rdi = src, %rsi = dst, %rdx = len
+0x032:                      | ncopy:
+                            | 
+                            | ##################################################################
+                            | # You can modify this portion
+                            |         # Loop header
+0x032: 6300                 |         xorq %rax, %rax         # count=0
+0x034: 70f500000000000000   |         jmp Test0               # Test0
+0x03d:                      | Loop0:
+0x03d: 50870000000000000000 |         mrmovq (%rdi), %r8
+0x047: 50970800000000000000 |         mrmovq 8(%rdi), %r9
+0x051: 50a71000000000000000 |         mrmovq 16(%rdi), %r10
+0x05b: 50b71800000000000000 |         mrmovq 24(%rdi), %r11
+                            | 
+0x065: 40860000000000000000 |         rmmovq %r8, (%rsi)
+0x06f: 40960800000000000000 |         rmmovq %r9, 8(%rsi)
+0x079: 40a61000000000000000 |         rmmovq %r10, 16(%rsi)
+0x083: 40b61800000000000000 |         rmmovq %r11, 24(%rsi)
+                            | 
+0x08d: 6288                 |         andq %r8, %r8      
+0x08f: 71a200000000000000   |         jle Loop1
+0x098: c0f00100000000000000 |         iaddq $1, %rax
+0x0a2:                      | Loop1:
+0x0a2: 6299                 |         andq %r9, %r9
+0x0a4: 71b700000000000000   |         jle Loop2
+0x0ad: c0f00100000000000000 |         iaddq $1, %rax
+0x0b7:                      | Loop2:
+0x0b7: 62aa                 |         andq %r10, %r10
+0x0b9: 71cc00000000000000   |         jle Loop3
+0x0c2: c0f00100000000000000 |         iaddq $1, %rax
+0x0cc:                      | Loop3:
+0x0cc: c0f72000000000000000 |         iaddq $32, %rdi
+0x0d6: c0f62000000000000000 |         iaddq $32, %rsi
+                            | 
+0x0e0: 62bb                 |         andq %r11, %r11
+0x0e2: 71f500000000000000   |         jle Test0
+0x0eb: c0f00100000000000000 |         iaddq $1, %rax
+0x0f5:                      | Test0:
+0x0f5: c0f2fcffffffffffffff |         iaddq $-4, %rdx
+0x0ff: 753d00000000000000   |         jge Loop0
+0x108: c0f20400000000000000 |         iaddq $4, %rdx
+0x112: 705801000000000000   |         jmp Test1
+                            | 
+0x11b:                      | Loop:
+0x11b: 50a70000000000000000 |         mrmovq (%rdi), %r10     # read val from src...
+0x125: 40a60000000000000000 |         rmmovq %r10, (%rsi)     # ...and store it to dst
+                            | 
+0x12f: c0f70800000000000000 |         iaddq $8, %rdi          # src++
+0x139: c0f60800000000000000 |         iaddq $8, %rsi          # dst++
+                            | 
+0x143: 62aa                 |         andq %r10, %r10         # val<=0?
+0x145: 715801000000000000   |         jle Test1               # if so, goto Test1
+0x14e: c0f00100000000000000 |         iaddq $1, %rax          # count++
+0x158:                      | Test1:
+0x158: c0f2ffffffffffffffff |         iaddq $-1, %rdx         # len--; len>=0?
+0x162: 751b01000000000000   |         jge Loop                # if so, goto Loop
+                            | ##################################################################
+                            | # Do not modify the following section of code
+                            | # Function epilogue.
+0x16b:                      | Done:
+0x16b: 90                   | 	ret
+                            | ##################################################################
+                            | # Keep the following label at the end of your function
+0x16c:                      | End:
+                            | #/* $end ncopy-ys */
+                            | 
+0x16c:                      | EndFun:
+                            | 
+                            | ###############################
+                            | # Source and destination blocks 
+                            | ###############################
+0x170:                      | 	.align 8
+0x170:                      | src:
+0x170: 0100000000000000     | 	.quad 1
+0x178: feffffffffffffff     | 	.quad -2
+0x180: fdffffffffffffff     | 	.quad -3
+0x188: 0400000000000000     | 	.quad 4
+0x190: fadebc0000000000     | 	.quad 0xbcdefa # This shouldn't get moved
+                            | 
+0x1a0:                      | 	.align 16
+0x1a0:                      | Predest:
+0x1a0: fadebc0000000000     | 	.quad 0xbcdefa
+0x1a8:                      | dest:
+0x1a8: abefcd0000000000     | 	.quad 0xcdefab
+0x1b0: abefcd0000000000     | 	.quad 0xcdefab
+0x1b8: abefcd0000000000     | 	.quad 0xcdefab
+0x1c0: abefcd0000000000     | 	.quad 0xcdefab
+0x1c8:                      | Postdest:
+0x1c8: bcfade0000000000     | 	.quad 0xdefabc
+                            | 
+0x1d0:                      | .align 8
+                            | # Run time stack
+0x1d0: 0000000000000000     | 	.quad 0
+0x1d8: 0000000000000000     | 	.quad 0
+0x1e0: 0000000000000000     | 	.quad 0
+0x1e8: 0000000000000000     | 	.quad 0
+0x1f0: 0000000000000000     | 	.quad 0
+0x1f8: 0000000000000000     | 	.quad 0
+0x200: 0000000000000000     | 	.quad 0
+0x208: 0000000000000000     | 	.quad 0
+0x210: 0000000000000000     | 	.quad 0
+0x218: 0000000000000000     | 	.quad 0
+0x220: 0000000000000000     | 	.quad 0
+0x228: 0000000000000000     | 	.quad 0
+0x230: 0000000000000000     | 	.quad 0
+0x238: 0000000000000000     | 	.quad 0
+0x240: 0000000000000000     | 	.quad 0
+0x248: 0000000000000000     | 	.quad 0
+                            | 
+0x250:                      | Stack:
